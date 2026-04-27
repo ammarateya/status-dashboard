@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 uptime_history.json
+*.deb
+ollama-chatbot/
+docker-compose.yml
