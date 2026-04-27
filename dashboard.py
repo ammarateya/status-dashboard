@@ -18,7 +18,6 @@ SAMPLE_INTERVAL = 60  # seconds between samples written to history
 SERVICES = [
     {"id": "web",          "name": "ammarateya.com",    "check": "http",   "target": "https://ammarateya.com"},
     {"id": "dashboard",    "name": "Status Dashboard",  "check": "self"},
-    {"id": "ollama",       "name": "Ollama API",        "check": "tcp",    "target": ("127.0.0.1", 11434)},
     {"id": "cloudflared",  "name": "Cloudflare Tunnel", "check": "systemd","target": "cloudflared.service"},
     {"id": "watchdog",     "name": "Network Watchdog",  "check": "systemd","target": "network-watchdog.service"},
     {"id": "tailscale",    "name": "Tailscale",         "check": "systemd","target": "tailscaled.service"},
@@ -420,7 +419,7 @@ a:hover{text-decoration:underline}
 .netpill .ssid{color:var(--muted);font-weight:400;margin-left:4px}
 
 /* services group */
-.group{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:24px}
+.group{background:var(--card);border:1px solid var(--border);border-radius:12px;margin-bottom:24px}
 .group-head{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
 .group-head h2{font-size:.92rem;font-weight:600;letter-spacing:-.005em}
 .group-head .meta{font-size:.72rem;color:var(--faint)}
@@ -475,9 +474,9 @@ footer a{color:var(--faint)}
     <div class="top-meta" id="updated">—</div>
   </div>
 
-  <div class="banner" id="banner">
+  <div class="banner __BANNER_CLASS__" id="banner">
     <div class="check"><svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></div>
-    <h1 id="banner-text">All Systems Operational</h1>
+    <h1 id="banner-text">__BANNER_TEXT__</h1>
   </div>
 
   <div class="netrow">
@@ -641,9 +640,25 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
         elif self.path in ("/", ""):
-            page = HTML_PAGE.encode()
+            data = collect_all()
+            services = data["services"]
+            if data["overall_operational"]:
+                banner_class = ""
+                banner_text = "All Systems Operational"
+            else:
+                down_count = sum(1 for s in services if not s["operational"])
+                if down_count == len(services):
+                    banner_class = "down"
+                    banner_text = "Major Outage"
+                else:
+                    banner_class = "degraded"
+                    banner_text = f"Partial Outage — {down_count} service{'s' if down_count > 1 else ''} affected"
+            page = (HTML_PAGE
+                    .replace("__BANNER_CLASS__", banner_class)
+                    .replace("__BANNER_TEXT__", banner_text)).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(page)))
             self.end_headers()
             self.wfile.write(page)
